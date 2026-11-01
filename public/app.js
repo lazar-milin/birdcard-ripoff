@@ -8,6 +8,7 @@ import { capture, play } from "./js/motion.js";
 import { playBonks } from "./js/bonk.js";
 import { isMuted, toggleSound, subscribeSound, installSoundUnlock, playSounds } from "./js/sound.js";
 import { Header, TimerPanel, TableLog, TableScoreboard, DeckPanel, Scoreboard, Table, Lobby, Entrance, ResetDialog } from "./js/ui.js";
+import { CLOUD_MIN_WIDTH, HAND_MIN_WIDTH, defaultLayout, panelPosition, setPanelPosition } from "./js/layout.js";
 
 const PENGUIN_CYCLE = [
   ["/art/penguin-neutral.png", 200],
@@ -36,7 +37,26 @@ function App() {
   const [selected, setSelected] = useState(null);
   const [logOpen, setLogOpen] = useState(false);
   const [scoreboardOpen, setScoreboardOpen] = useState(false);
-  const [cloudsRight, setCloudsRight] = useState(false);
+  const [viewport, setViewport] = useState(() => ({ width: innerWidth, height: innerHeight }));
+  const [cloudChoice, setCloudChoice] = useState(() => panelPosition("clouds", null));
+  const [handChoice, setHandChoice] = useState(() => panelPosition("hand", null));
+  const defaults = defaultLayout(viewport.width, viewport.height);
+  const cloudsRight = viewport.width >= CLOUD_MIN_WIDTH && (cloudChoice ?? defaults.cloudsRight);
+  const sideHand = viewport.width >= HAND_MIN_WIDTH && (handChoice ?? defaults.handLeft);
+  useEffect(() => {
+    const resize = () => setViewport({ width: innerWidth, height: innerHeight });
+    addEventListener("resize", resize);
+    resize();
+    return () => removeEventListener("resize", resize);
+  }, []);
+  function toggleClouds() {
+    setCloudChoice(!cloudsRight);
+    setPanelPosition("clouds", !cloudsRight);
+  }
+  function toggleHand() {
+    setHandChoice(!sideHand);
+    setPanelPosition("hand", !sideHand);
+  }
   const [deckOpen, setDeckOpen] = useState(false);
   const [timerOpen, setTimerOpen] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
@@ -358,8 +378,8 @@ function App() {
       />`}
       ${inRoom && (room.game
         ? html`<div class=${`game-layout${cloudsRight ? " clouds-right" : ""}`}>
-          <${Scoreboard} room=${room} onKick=${(playerId) => act("kick", { playerId })} onBonk=${sendBonk} cloudsRight=${cloudsRight} onToggleClouds=${() => setCloudsRight((value) => !value)} />
-          <${Table} room=${room} ctx=${ctx} selected=${selected} onSelect=${setSelected} act=${act} />
+          <${Scoreboard} room=${room} onKick=${(playerId) => act("kick", { playerId })} onBonk=${sendBonk} cloudsRight=${cloudsRight} onToggleClouds=${toggleClouds} />
+          <${Table} room=${room} ctx=${ctx} selected=${selected} onSelect=${setSelected} act=${act} sideHand=${sideHand} onToggleHand=${toggleHand} />
         </div>`
         : html`<${Scoreboard} room=${room} onRemoveBot=${(botId) => act("bot", { remove: true, botId })} /><${Lobby} room=${room} act=${act} />`)}
     </main>

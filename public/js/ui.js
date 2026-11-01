@@ -490,7 +490,7 @@ const PROMPTS = {
   flock: "Complete one flock, or end your turn.",
 };
 
-export function Table({ room, ctx, selected, onSelect, act }) {
+export function Table({ room, ctx, selected, onSelect, act, sideHand, onToggleHand }) {
   const [drag, setDrag] = useState(null);
   const game = room.game;
   const you = room.you;
@@ -510,7 +510,6 @@ export function Table({ room, ctx, selected, onSelect, act }) {
     .filter(isAction)
     .map((e) => describe(e, ctx));
   const [showResults, setShowResults] = useState(false);
-  const [sideHand, setSideHand] = useState(false);
   const layoutRef = useRef(null);
   const layoutMotion = useRef({ before: null, animations: [] });
   const toggleHandLayout = () => {
@@ -520,7 +519,7 @@ export function Table({ room, ctx, selected, onSelect, act }) {
     const layout = layoutRef.current;
     motion.before = new Map([...layout.querySelectorAll(".row > button, .row-cards, .hand-heading, .hand-group .card")]
       .map((element) => [element, element.getBoundingClientRect()]));
-    setSideHand((value) => !value);
+    onToggleHand();
   };
   useLayoutEffect(() => {
     const motion = layoutMotion.current;
