@@ -87,6 +87,44 @@ function TimerStatus({ room }) {
   </span>`;
 }
 
+const GAME_TITLE = "BirdCard Rip-off";
+
+function GameTitle() {
+  const title = useRef(null);
+  const hoverTimer = useRef(null);
+  const flights = useRef([]);
+  const cancelDelay = () => clearTimeout(hoverTimer.current);
+
+  useEffect(() => () => {
+    cancelDelay();
+    flights.current.forEach((flight) => flight.cancel());
+  }, []);
+
+  function waitToFly(event) {
+    if (event.pointerType === "touch" || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (flights.current.some((flight) => flight.playState === "running")) return;
+    hoverTimer.current = setTimeout(() => {
+      const letters = title.current.querySelectorAll(".brand-letter");
+      flights.current = [...letters].map((letter, i) => {
+        const direction = Math.PI * (0.95 + ((i * 7) % 13) / 11);
+        const distance = 55 + (i % 4) * 18;
+        const away = `translate(${Math.cos(direction) * distance}px, ${Math.sin(direction) * distance}px) rotate(${i % 2 ? 50 : -50}deg)`;
+        return letter.animate([
+          { transform: "none", opacity: 1, offset: 0, easing: "ease-in" },
+          { transform: away, opacity: 0, offset: 0.2 },
+          { transform: away, opacity: 0, offset: 0.8, easing: "ease-out" },
+          { transform: "none", opacity: 1 },
+        ], { duration: 1670, delay: (i % 5) * 24 });
+      });
+    }, 450);
+  }
+
+  return html`<b class="brand" ref=${title} onPointerEnter=${waitToFly} onPointerLeave=${cancelDelay}>
+    <span class="brand-readable">${GAME_TITLE}</span>
+    <span class="brand-animated" aria-hidden="true">${GAME_TITLE.split(" ").map((word, i) => html`${i ? " " : ""}<span class="brand-word">${[...word].map((letter) => html`<span class="brand-letter">${letter}</span>`)}</span>`)}</span>
+  </b>`;
+}
+
 export function Header({ room, logOpen, onToggleLog, scoreboardOpen, onToggleScoreboard, deckOpen, onToggleDeck, timerOpen, onToggleTimer, muted = true, onToggleSound, onCopy, onSpectate, onLeave, children }) {
   const g = room?.game;
   const headerRef = useRef(null);
@@ -108,7 +146,7 @@ export function Header({ room, logOpen, onToggleLog, scoreboardOpen, onToggleSco
     const brand = header.querySelector(".brand");
     const style = getComputedStyle(header);
     const available = header.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-    header.classList.toggle("compact-header", brand.scrollWidth + parseFloat(style.columnGap) + controlsWidth > available);
+    header.classList.toggle("compact-header", brand.getBoundingClientRect().width + parseFloat(style.columnGap) + controlsWidth > available);
   };
   useLayoutEffect(fitHeader);
   useEffect(() => {
@@ -120,7 +158,7 @@ export function Header({ room, logOpen, onToggleLog, scoreboardOpen, onToggleSco
   }, [!!room]);
   return html`<header ref=${headerRef} class=${room ? `table-header${g ? ` game-header${room.players.length >= 3 ? " crowded-header" : ""}` : ""}` : ""}>
     <div class="header-left">
-      <b class="brand">BirdCard Rip-off</b>
+      <${GameTitle} />
     </div>
     <div class="header-controls">
       <button id="sound-toggle" aria-label=${muted ? "Unmute sounds" : "Mute sounds"} title=${muted ? "Unmute sounds" : "Mute sounds"} aria-pressed=${!muted} onClick=${onToggleSound}>
@@ -279,10 +317,11 @@ function fitWire(row) {
   if (zoom < 1) wire.style.zoom = zoom.toFixed(3);
 }
 
-function Wires({ game, mine, count, selected, draggedBird, onLay, onDropBird }) {
+function Wires({ game, mine, count, selected, drag, onLay }) {
   const playing = mine && game.phase === "lay";
-  const bird = draggedBird ?? selected;
-  const [target, setTarget] = useState(null);
+  const bird = drag?.bird ?? selected;
+  const [hover, setHover] = useState(null);
+  const target = drag ? drag.target : hover;
   const rowsRef = useRef(null);
   // Runs before card animations measure positions, so cards fly to their squeezed spots.
   useLayoutEffect(() => {
@@ -296,7 +335,7 @@ function Wires({ game, mine, count, selected, draggedBird, onLay, onDropBird }) 
     return () => observer.disconnect();
   }, []);
   const captured = new Set();
-  if (playing && count && target) {
+  if (playing && (drag || count) && target) {
     const row = [...game.rows[target.row]];
     if (target.side === "right") row.reverse();
     const match = row.findIndex((card) => speciesOf(card) === bird);
@@ -305,17 +344,14 @@ function Wires({ game, mine, count, selected, draggedBird, onLay, onDropBird }) 
   const end = (i, side) => html`<button
     data-row=${i}
     data-side=${side}
-    class=${draggedBird && target?.row === i && target.side === side ? "drag-hover" : ""}
+    class=${drag && target?.row === i && target.side === side ? "drag-hover" : ""}
     aria-label=${`Place ${side} of row ${i + 1}`}
-    disabled=${!playing || (!count && !draggedBird)}
-    onDragOver=${(event) => { if (playing && draggedBird) { event.preventDefault(); event.dataTransfer.dropEffect = "move"; setTarget((current) => current?.row === i && current.side === side ? current : { row: i, side }); } }}
-    onDrop=${(event) => { if (playing && draggedBird) { event.preventDefault(); document.body.classList.remove("dragging-bird"); setTarget(null); onDropBird(draggedBird, i, side); } }}
-    onDragLeave=${() => setTarget(null)}
-    onMouseEnter=${() => setTarget({ row: i, side })}
-    onMouseLeave=${() => setTarget(null)}
-    onFocus=${() => setTarget({ row: i, side })}
-    onBlur=${() => setTarget(null)}
-    onClick=${() => { setTarget(null); onLay(i, side); }}
+    disabled=${!playing || (!count && !drag)}
+    onMouseEnter=${() => setHover({ row: i, side })}
+    onMouseLeave=${() => setHover(null)}
+    onFocus=${() => setHover({ row: i, side })}
+    onBlur=${() => setHover(null)}
+    onClick=${() => { setHover(null); onLay(i, side); }}
   ><span class="pixel-plus" aria-hidden="true"></span></button>`;
   return html`<div class=${mine ? "rows my-turn" : "rows"} ref=${rowsRef}>
     ${game.rows.map(
@@ -328,7 +364,85 @@ function Wires({ game, mine, count, selected, draggedBird, onLay, onDropBird }) 
   </div>`;
 }
 
-function Hand({ hand, selected, draggedBird, fresh, onSelect, canDrag, onDragBird, onDragEndBird }) {
+function wireEndAt(event) {
+  const wire = document.elementFromPoint(event.clientX, event.clientY)?.closest(".rows.my-turn .row");
+  if (!wire) return null;
+  const left = wire.firstElementChild;
+  const right = wire.lastElementChild;
+  // Split the playable span between the two pluses, even when side panels are open.
+  const midpoint = (left.getBoundingClientRect().left + right.getBoundingClientRect().right) / 2;
+  return event.clientX < midpoint ? left : right;
+}
+
+function Hand({ hand, selected, draggedBird, fresh, onSelect, canDrag, onDragChange, onDropBird }) {
+  const gesture = useRef(null);
+  const suppressClick = useRef(false);
+
+  function clearDrag() {
+    const current = gesture.current;
+    gesture.current = null;
+    if (!current) return;
+    if (current.group.hasPointerCapture(current.pointerId)) current.group.releasePointerCapture(current.pointerId);
+    if (current.ghost) {
+      current.ghost.remove();
+      document.body.classList.remove("dragging-bird");
+      onDragChange(null);
+    }
+  }
+
+  useLayoutEffect(() => clearDrag, [canDrag]);
+
+  function pointerDown(event, bird) {
+    if (!event.isPrimary || event.button !== 0) return;
+    suppressClick.current = false;
+    if (!canDrag || gesture.current) return;
+    const group = event.currentTarget;
+    gesture.current = { group, bird, pointerId: event.pointerId, x: event.clientX, y: event.clientY, ghost: null, end: null };
+    group.setPointerCapture(event.pointerId);
+  }
+
+  function pointerMove(event) {
+    const current = gesture.current;
+    if (!current || event.pointerId !== current.pointerId) return;
+    const dx = event.clientX - current.x;
+    const dy = event.clientY - current.y;
+    const starting = !current.ghost;
+    if (starting) {
+      if (Math.hypot(dx, dy) < 6) return;
+      const { group } = current;
+      const rect = group.getBoundingClientRect();
+      const ghost = document.createElement("div");
+      ghost.className = group.closest(".side-hand") ? "hand-drag-ghost side-hand" : "hand-drag-ghost";
+      ghost.inert = true;
+      ghost.setAttribute("aria-hidden", "true");
+      Object.assign(ghost.style, { left: rect.left + "px", top: rect.top + "px", width: rect.width + "px" });
+      const copy = group.cloneNode(true);
+      copy.classList.add("group-selected");
+      copy.style.padding = getComputedStyle(group).padding;
+      ghost.append(copy);
+      document.body.append(ghost);
+      copy.scrollLeft = group.scrollLeft;
+      current.ghost = ghost;
+      suppressClick.current = true;
+      document.body.classList.add("dragging-bird");
+    }
+    current.ghost.style.transform = `translate(${dx}px, ${dy}px)`;
+    const end = wireEndAt(event);
+    if (starting || end !== current.end) {
+      current.end = end;
+      onDragChange({ bird: current.bird, target: end ? { row: Number(end.dataset.row), side: end.dataset.side } : null });
+    }
+  }
+
+  function pointerEnd(event, drop = false) {
+    const current = gesture.current;
+    if (!current || event.pointerId !== current.pointerId) return;
+    const end = drop && canDrag && current.ghost ? wireEndAt(event) : null;
+    clearDrag();
+    // The source stack is rendered from the server's hand throughout the gesture.
+    if (end) onDropBird(current.bird, Number(end.dataset.row), end.dataset.side);
+  }
+
   const groups = SPECIES.map((s) => ({ s, cards: hand.filter((c) => speciesOf(c) === s.id) })).filter(
     (g) => g.cards.length,
   );
@@ -338,14 +452,18 @@ function Hand({ hand, selected, draggedBird, fresh, onSelect, canDrag, onDragBir
       const fresh_ = cards.filter((c) => fresh.has(c)).length;
       return html`<button
         key=${s.id}
-        class=${selected === s.id || draggedBird === s.id ? "hand-group group-selected" : "hand-group"}
+        class=${`hand-group${selected === s.id ? " group-selected" : ""}${draggedBird === s.id ? " drag-source" : ""}`}
         data-bird=${s.id}
-        draggable=${canDrag}
-        onDragStart=${(event) => { if (canDrag) { const group = event.currentTarget, rect = group.getBoundingClientRect(); group.classList.add("group-selected"); document.body.classList.add("dragging-bird"); event.dataTransfer.setData("text/plain", s.id); event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setDragImage(group, event.clientX - rect.left, event.clientY - rect.top); onDragBird(s.id); } }}
-        onDragEnd=${(event) => { document.body.classList.remove("dragging-bird"); if (selected !== s.id) event.currentTarget.classList.remove("group-selected"); onDragEndBird(); }}
+        data-can-drag=${canDrag ? "" : undefined}
+        onDragStart=${(event) => event.preventDefault()}
+        onPointerDown=${(event) => pointerDown(event, s.id)}
+        onPointerMove=${pointerMove}
+        onPointerUp=${(event) => pointerEnd(event, true)}
+        onPointerCancel=${(event) => pointerEnd(event)}
+        onLostPointerCapture=${(event) => pointerEnd(event)}
         aria-pressed=${selected === s.id}
         aria-label=${`Select ${cards.length} ${s.name} ${cards.length === 1 ? "card" : "cards"}${fresh_ ? `, ${fresh_} new` : ""}`}
-        onClick=${() => onSelect(s.id)}
+        onClick=${(event) => { if (!suppressClick.current || event.detail === 0) onSelect(s.id); }}
       >
         ${fresh_ ? html`<span class="fresh-badge" aria-hidden="true">${fresh_} new</span>` : null}
         ${cards.map((c, i) => html`<${Card} key=${c} card=${c} n=${i === cards.length - 1 ? cards.length : 0} fresh=${fresh.has(c)} />`)}
@@ -373,7 +491,7 @@ const PROMPTS = {
 };
 
 export function Table({ room, ctx, selected, onSelect, act }) {
-  const [draggedBird, setDraggedBird] = useState(null);
+  const [drag, setDrag] = useState(null);
   const game = room.game;
   const you = room.you;
   const spectating = room.spectators.some((p) => p.id === you);
@@ -474,14 +592,14 @@ export function Table({ room, ctx, selected, onSelect, act }) {
   return html`
     <div class=${`table-layout${sideHand && me ? " side-hand" : ""}`} ref=${layoutRef}>
     <div class="board-surface">
-    <${Wires} game=${game} mine=${mine} count=${draggedBird ? hand.filter((c) => speciesOf(c) === draggedBird).length : count} selected=${selected} draggedBird=${draggedBird} onLay=${(row, side) => act("move", { type: "lay", bird: selected, row, side })} onDropBird=${(bird, row, side) => { setDraggedBird(null); act("move", { type: "lay", bird, row, side }); }} />
+    <${Wires} game=${game} mine=${mine} count=${count} selected=${selected} drag=${drag} onLay=${(row, side) => act("move", { type: "lay", bird: selected, row, side })} />
     ${spectating ? html`<section class="hand spectator-hand"><strong>You are spectating.</strong>${over && html`<${ReturnToTable} room=${room} act=${act} />`}</section>` : html`<section class="hand">
       <div class="hand-label">
         <h2>${me ? html`Your hand <small>(${hand.length})</small>` : "You have a seat"}</h2>
         <p class="eyebrow">${me ? "ONLY YOU CAN SEE THESE" : "NEXT GAME"}</p>
       </div>
       ${me
-        ? html`<${Hand} hand=${hand} selected=${selected} draggedBird=${draggedBird} fresh=${fresh} onSelect=${onSelect} canDrag=${mine && game.phase === "lay"} onDragBird=${setDraggedBird} onDragEndBird=${() => setDraggedBird(null)} />`
+        ? html`<${Hand} hand=${hand} selected=${selected} draggedBird=${drag?.bird} fresh=${fresh} onSelect=${onSelect} canDrag=${mine && game.phase === "lay"} onDragChange=${setDrag} onDropBird=${(bird, row, side) => act("move", { type: "lay", bird, row, side })} />`
         : html`<p class="seat-note">You joined after this game ended. You'll be dealt in when the host starts the next one.</p>`}
       ${me && html`<button id="hand-layout-toggle" type="button" aria-label=${sideHand ? "Move back down" : "Move to the left"} aria-pressed=${sideHand} onClick=${toggleHandLayout}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" />${sideHand ? html`<rect x="2" y="2" width="6" height="20" fill="currentColor" />` : html`<rect x="2" y="16" width="20" height="6" fill="currentColor" />`}</svg>
