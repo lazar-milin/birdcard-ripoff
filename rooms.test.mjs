@@ -2,7 +2,7 @@
 // Room rule tests, including the randomized test of the seat and host invariants.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createRoom, join, leave, start, play, phase, unfinishedSeat, setTimer, timeout, kick, spectate, takeSeat, MAX_SEATS } from "./rooms.mjs";
+import { createRoom, join, leave, start, play, bonk, phase, unfinishedSeat, setTimer, timeout, kick, spectate, takeSeat, MAX_SEATS } from "./rooms.mjs";
 import { SPECIES, speciesOf } from "./public/species.js";
 
 const P = (id) => ({ id, name: id.toUpperCase() });
@@ -10,6 +10,38 @@ const ids = (room) => room.players.map((p) => p.id);
 const lobby = (...names) => names.slice(1).reduce((r, n) => join(r, P(n)), createRoom("ROOM", P(names[0])));
 // Finishes a running game by declaring a winner, as move() would.
 const finish = (room) => ({ ...room, game: { ...room.game, phase: "over", winners: [room.game.players[0].id] } });
+
+test("only a large flock opens a Bonk window, through the end of other players’ turns", () => {
+  const bird = SPECIES.find((s) => s.id === "owl");
+  const flock = (room, count) => {
+    room.game.turn = 0;
+    room.game.phase = "flock";
+    room.game.players[0].hand = [...Array.from({ length: count }, (_, i) => `owl-${i + 1}`), "duck-1"];
+    return play(room, "a", { type: "flock", bird: "owl" });
+  };
+  const table = () => start(join(lobby("a", "b", "c"), P("watcher"), { spectate: true }), "a");
+  assert.deepEqual(flock(table(), bird.small).bonkOffers, []);
+  assert.deepEqual(flock(start(lobby("a"), "a"), bird.big).bonkOffers, []);
+  const open = flock(table(), bird.big);
+  const [offer] = open.bonkOffers;
+  assert.equal(offer.playerId, "a");
+  const send = (room, from) => bonk(room, from, "a", open.game.id, offer.seq);
+  assert.throws(() => send(open, "watcher"), /seated players/);
+  assert.throws(() => send(open, "a"), /another player/);
+  assert.throws(() => bonk(open, "b", "a", "old-game", offer.seq), /closed/);
+  const reacted = send(open, "b");
+  assert.deepEqual(reacted.bonks, [{ id: 1, from: "b", to: "a" }]);
+  assert.equal(send(reacted, "b"), reacted);
+  const pass = (room, id) => play({ ...room, game: { ...room.game, phase: "flock" } }, id, { type: "pass" });
+  const lastOtherTurn = pass(reacted, "b");
+  const twoReactions = send(lastOtherTurn, "c");
+  assert.equal(twoReactions.bonks.length, 2);
+  const expired = pass(twoReactions, "c");
+  assert.deepEqual(expired.bonkOffers, []);
+  assert.throws(() => send(expired, "c"), /closed/);
+  const rematch = start(finish(expired), "a");
+  assert.deepEqual(rematch.bonks, []);
+});
 
 test("verified Discord identity stays with a seat through games and rematches", () => {
   const discordPlayer = { ...P("a"), discord: true };

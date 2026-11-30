@@ -132,7 +132,7 @@ export function start(room, playerId) {
   assert(playerId === room.host, "Only the host can start the game.");
   assert(phase(room) !== "playing", "The game is already running.");
   const players = present(room).map(seat);
-  return { ...room, players, game: deal(players) };
+  return { ...room, players, game: deal(players), bonkOffers: [], bonks: [] };
 }
 
 function withGame(room, game, players = room.players) {
@@ -151,7 +151,30 @@ function withGame(room, game, players = room.players) {
       else standings.push({ ...seat(player), wins: 1 });
     }
   }
-  return { ...room, players, game, standings };
+  let bonkOffers = room.bonkOffers ?? [];
+  for (const event of game.events) {
+    if (event.seq <= room.game.seq) continue;
+    if (event.type === "turn" || event.type === "kick")
+      bonkOffers = bonkOffers.filter((offer) => offer.playerId !== event.player);
+    if (event.type === "flock" && event.size === "big")
+      bonkOffers = [...bonkOffers, { playerId: event.player, seq: event.seq, senders: [] }];
+  }
+  return { ...room, players, game, standings, bonkOffers };
+}
+
+export function bonk(room, from, to, gameId, seq) {
+  const players = present(room);
+  assert(players.some((p) => p.id === from && !p.bot), "Only seated players can bonk.");
+  assert(from !== to && players.some((p) => p.id === to), "Choose another player’s cloud.");
+  const offer = room.bonkOffers?.find((entry) => entry.playerId === to && entry.seq === seq);
+  assert(room.game && room.game.id === gameId && offer, "The Bonk window has closed.");
+  if (offer.senders.includes(from)) return room;
+  const bonkOffers = room.bonkOffers.map((entry) => entry === offer
+    ? { ...entry, senders: [...entry.senders, from] }
+    : entry);
+  const id = (room.bonks?.at(-1)?.id ?? 0) + 1;
+  const bonks = [...(room.bonks ?? []), { id, from, to }].slice(-20);
+  return { ...room, bonkOffers, bonks };
 }
 
 export function play(room, playerId, action) {

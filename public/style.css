@@ -315,6 +315,15 @@ header{z-index:3}.header-left{display:flex;align-items:center;gap:16px;flex-wrap
 /* Desktop cloud layout: the narrow right column shares no space with the wires or hand. */
 #cloud-layout-toggle{display:none}
 .game-scoreboard .player.active::after{font-size:12px;line-height:1;letter-spacing:1px;text-transform:uppercase;padding:5px 10px}
+.game-scoreboard .bonk-target{position:absolute;top:0;left:50%;z-index:2;transform:translateX(-50%);padding:5px 10px;border:2px dashed #a57943;border-radius:3px;background:#fff1bf;color:#624326;font-size:12px;line-height:1;letter-spacing:1px;white-space:nowrap;box-shadow:none}
+.game-scoreboard .bonk-target:hover:not(:disabled),.game-scoreboard .bonk-target:focus-visible{background:#ffe39b;border-style:dashed}
+.bonk-target::before{content:"PLAYING";visibility:hidden}
+.bonk-target span{position:absolute;inset:0;display:grid;place-items:center}
+.game-scoreboard .bonk-with-status{top:-20px}
+.bonk-bird,.bonk-puff,.bonk-flash{position:fixed;z-index:60;pointer-events:none}
+.bonk-bird canvas{width:36px;height:36px;display:block;image-rendering:pixelated}
+.bonk-puff{width:26px;height:18px;background:#f5fcff;clip-path:polygon(0 50%,15% 50%,15% 25%,35% 25%,35% 0,65% 0,65% 20%,85% 20%,85% 40%,100% 40%,100% 80%,85% 80%,85% 100%,15% 100%,15% 80%,0 80%)}
+.bonk-flash{padding:3px 5px;color:#794721;background:#fff1bf;white-space:nowrap;font-size:12px}
 .game-layout:not(.clouds-right) .game-scoreboard{width:calc(100% - 32px);max-width:none;margin-left:16px;margin-right:16px}
 .game-layout:not(.clouds-right) .game-scoreboard .player:nth-child(even){transform:translateY(5px)}
 .game-scoreboard.crowded-scoreboard .players{position:relative;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));grid-auto-rows:1fr;column-gap:4px;row-gap:16px;align-items:stretch}

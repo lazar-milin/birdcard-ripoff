@@ -5,6 +5,7 @@ import { api, session } from "./js/api.js";
 import { shouldAutoEnd } from "./js/auto-turn.js";
 import { changedEvents } from "./js/events.js";
 import { capture, play } from "./js/motion.js";
+import { playBonks } from "./js/bonk.js";
 import { isMuted, toggleSound, subscribeSound, installSoundUnlock, playSounds } from "./js/sound.js";
 import { Header, TimerPanel, TableLog, TableScoreboard, DeckPanel, Scoreboard, Table, Lobby, Entrance, ResetDialog } from "./js/ui.js";
 
@@ -104,8 +105,20 @@ function App() {
 
   useLayoutEffect(() => {
     play(shown.current, room);
+    playBonks(shown.current, room);
     shown.current = room;
   }, [room]);
+
+  async function sendBonk(playerId, seq) {
+    const gameId = roomRef.current?.game?.id;
+    if (gameId == null) return;
+    try {
+      const next = await api("bonk", { playerId, gameId, seq });
+      if (roomRef.current?.code === next.code) accept(next);
+    } catch (error) {
+      if (roomRef.current?.game?.id === gameId) setNotice(error.message);
+    }
+  }
 
   const act = useCallback(async (path, action, successNotice = "") => {
     const current = roomRef.current;
@@ -345,7 +358,7 @@ function App() {
       />`}
       ${inRoom && (room.game
         ? html`<div class=${`game-layout${cloudsRight ? " clouds-right" : ""}`}>
-          <${Scoreboard} room=${room} onKick=${(playerId) => act("kick", { playerId })} cloudsRight=${cloudsRight} onToggleClouds=${() => setCloudsRight((value) => !value)} />
+          <${Scoreboard} room=${room} onKick=${(playerId) => act("kick", { playerId })} onBonk=${sendBonk} cloudsRight=${cloudsRight} onToggleClouds=${() => setCloudsRight((value) => !value)} />
           <${Table} room=${room} ctx=${ctx} selected=${selected} onSelect=${setSelected} act=${act} />
         </div>`
         : html`<${Scoreboard} room=${room} onRemoveBot=${(botId) => act("bot", { remove: true, botId })} /><${Lobby} room=${room} act=${act} />`)}

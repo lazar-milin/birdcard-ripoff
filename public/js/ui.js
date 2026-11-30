@@ -195,18 +195,23 @@ export function DeckPanel({ game, onClose }) {
   </section>`;
 }
 
-export function Scoreboard({ room, onKick, onRemoveBot, cloudsRight = false, onToggleClouds }) {
+export function Scoreboard({ room, onKick, onRemoveBot, onBonk, cloudsRight = false, onToggleClouds }) {
   const g = room.game;
+  const canBonk = room.players.some((p) => p.id === room.you && !p.bot && !p.away && !p.kicked);
   return html`<div class=${`scoreboard${g ? " game-scoreboard" : ""}${g && room.players.length >= 3 ? " crowded-scoreboard" : ""}`}>
     <div class=${`players player-count-${room.players.length}`}>
       ${room.players.map((p) => {
         const gp = g?.players.find((x) => x.id === p.id);
         const speciesCount = new Set((gp?.collection ?? []).map(speciesOf)).size;
         const active = g && g.phase !== "over" && g.players[g.turn].id === p.id;
+        const offer = canBonk && p.id !== room.you && !p.away && room.bonkOffers?.find(
+          (entry) => entry.playerId === p.id && !entry.senders.includes(room.you),
+        );
         if (p.kicked) return html`<section key=${p.id} class="player kicked-player" data-player=${p.id}>
           <span class="kicked-badge">Player kicked</span>
         </section>`;
         return html`<section key=${p.id} class=${active ? "player active" : "player"} data-player=${p.id}>
+          ${offer && html`<button class=${`bonk-target${p.wantsRematch || p.timedOut ? " bonk-with-status" : ""}`} type="button" aria-label=${`Bonk ${p.name}’s cloud`} onClick=${() => onBonk(p.id, offer.seq)}><span>BONK!!!</span></button>`}
           ${p.timedOut && html`<span class="timeout-badge">TIMED OUT</span>`}
           ${g?.phase === "over" && p.wantsRematch && html`<span class="rematch-badge">WANTS A REMATCH</span>`}
           <strong class="player-name">

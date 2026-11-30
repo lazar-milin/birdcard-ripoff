@@ -59,6 +59,8 @@ function snapshot(room, id) {
     version: room.version,
     players: room.players,
     spectators: room.spectators,
+    bonkOffers: room.bonkOffers ?? [],
+    bonks: room.bonks ?? [],
     game: room.game ? view(room.game, spectator ? null : id) : null,
     you: id,
   };
@@ -88,7 +90,7 @@ function roomFor(s) {
 }
 // Stores a room's next state from rooms.mjs, bumps its version, and wakes anyone
 // waiting on it. null closes the room.
-function commit(code, next) {
+function commit(code, next, { bonkOnly = false } = {}) {
   const prev = rooms.get(code);
   if (next === prev) return prev;
   clearTimeout(turnTimers.get(code));
@@ -106,7 +108,9 @@ function commit(code, next) {
     const deadline = running
       ? restarted ? Date.now() + next.timer * config.turnSecondMs : next.deadline
       : null;
-    rooms.set(code, { ...next, deadline, version: (prev?.version ?? 0) + 1, touched: Date.now() });
+    const version = (prev?.version ?? 0) + 1;
+    const actionVersion = bonkOnly ? prev.actionVersion : version;
+    rooms.set(code, { ...next, deadline, version, actionVersion, touched: Date.now() });
     if (deadline) {
       const timer = setTimeout(() => {
         const current = rooms.get(code);
@@ -281,10 +285,19 @@ export const server = http.createServer(async (req, res) => {
         s.room = code;
         return json(res, 200, snapshot(rooms.get(code), s.id));
       }
-      const room = roomFor(s);
+      let room = roomFor(s);
+      if (url.pathname === "/api/bonk") {
+        const current = room.deadline && Date.now() >= room.deadline
+          ? commit(room.code, Rooms.timeout(room))
+          : room;
+        const next = commit(room.code, Rooms.bonk(current, s.id, b.playerId, b.gameId, b.seq), { bonkOnly: true });
+        return json(res, 200, snapshot(next, s.id));
+      }
       if (url.pathname === "/api/move" && room.deadline && Date.now() >= room.deadline)
-        commit(room.code, Rooms.timeout(room));
-      if (b.version !== room.version) return json(res, 409, { error: "The table changed. Please try again." });
+        room = commit(room.code, Rooms.timeout(room));
+      // Bonks wake viewers but don't make a pending gameplay action stale.
+      if (!Number.isInteger(b.version) || b.version < room.actionVersion || b.version > room.version)
+        return json(res, 409, { error: "The table changed. Please try again." });
       if (url.pathname === "/api/start") commit(room.code, Rooms.start(room, s.id));
       else if (url.pathname === "/api/spectate") commit(room.code, Rooms.spectate(room, s.id));
       else if (url.pathname === "/api/seat") commit(room.code, Rooms.takeSeat(room, s.id));
