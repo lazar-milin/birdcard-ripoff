@@ -364,8 +364,27 @@ function Wires({ game, mine, count, selected, drag, onLay }) {
   </div>`;
 }
 
+function wireAt(x, y) {
+  const hit = document.elementFromPoint(x, y);
+  const direct = hit?.closest(".rows.my-turn .row");
+  if (direct || !hit || hit.closest("button, .player, dialog")) return direct;
+  if (!hit.closest(".game-layout")) return null;
+
+  // The wire remains visible through the side hand and past the board column.
+  // Treat those strips as targets even when a panel owns the pointer hit.
+  for (const row of document.querySelectorAll(".rows.my-turn .row")) {
+    const rect = row.getBoundingClientRect();
+    const line = getComputedStyle(row, "::before");
+    const top = rect.top + parseFloat(line.top);
+    const left = rect.left + parseFloat(line.left);
+    const right = rect.right - parseFloat(line.right);
+    if (x >= left && x <= right && y >= top - 10 && y <= top + 10) return row;
+  }
+  return null;
+}
+
 function wireEndAt(event) {
-  const wire = document.elementFromPoint(event.clientX, event.clientY)?.closest(".rows.my-turn .row");
+  const wire = wireAt(event.clientX, event.clientY);
   if (!wire) return null;
   const left = wire.firstElementChild;
   const right = wire.lastElementChild;
