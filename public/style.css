@@ -179,6 +179,11 @@ header{z-index:3}.header-left{display:flex;align-items:center;gap:16px;flex-wrap
  .crowded-scoreboard .player{padding-left:10px;padding-right:10px}
 }
 @media(max-width:1099px){.game-header{flex-wrap:wrap}.game-header .header-left{flex-basis:100%}.game-header .header-controls{width:100%}.game-header+main{padding-top:3px}}
+#root:has(>.games-link){position:relative;min-height:100dvh}
+.games-link{position:absolute;right:max(12px,env(safe-area-inset-right));bottom:max(6px,env(safe-area-inset-bottom));padding:8px;color:var(--ink);font-size:14px;white-space:nowrap;text-underline-offset:3px}
+.games-link:hover{color:var(--accent)}
+.games-link:focus-visible{outline:3px solid #b56c37}
+@media(min-width:940px){.games-link{position:fixed}}
 .name-entry label{display:block;margin-bottom:7px}
 .name-input-row{display:flex;gap:8px;align-items:stretch}
 .name-input-row input{min-width:0;flex:1;margin:0}

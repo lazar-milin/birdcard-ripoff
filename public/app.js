@@ -383,6 +383,7 @@ function App() {
         </div>`
         : html`<${Scoreboard} room=${room} onRemoveBot=${(botId) => act("bot", { remove: true, botId })} /><${Lobby} room=${room} act=${act} />`)}
     </main>
+    ${screen === "entrance" && html`<a class="games-link" href="https://games.filopraxis.rs/">Filopraxis Games</a>`}
     ${sixSeven && html`<div id="six-seven-celebration" role="status" aria-live="assertive" aria-atomic="true" key=${sixSeven.key}>
       <img src=${PENGUIN_SEQUENCE[penguinFrame][0]} alt="" />
       <strong>${sixSeven.name} six-sevened!!!</strong>
