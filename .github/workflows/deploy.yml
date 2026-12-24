@@ -1,0 +1,15 @@
+# Contributor guidance: see ../../CLAUDE.md.
+name: Deploy to filopraxis.rs
+on:
+    push:
+        branches: [main]
+permissions: {}
+jobs:
+    notify:
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        steps:
+            - name: Start the games site's deploy for this game
+              env:
+                  GH_TOKEN: ${{ secrets.FILOPRAXIS_DEPLOY_TOKEN }}
+              run: gh workflow run deploy.yml --repo Filopraxis/games --ref main -f target=birds
